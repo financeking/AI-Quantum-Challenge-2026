@@ -1,0 +1,319 @@
+openapi: 3.0.3
+info:
+  title: SME Health Score API
+  version: 1.0.0
+  description: REST API for SME financial health scoring, cashflow risk, lender review, and platform administration.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    TokenPair:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string }
+        expires_at: { type: string, format: date-time }
+    Company:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        industry: { type: string }
+        size: { type: string }
+        estimated_revenue: { type: number }
+    Transaction:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        posted_at: { type: string, format: date }
+        description: { type: string }
+        amount: { type: number }
+        direction: { type: string, enum: [inflow, outflow] }
+        category: { type: string }
+    HealthScore:
+      type: object
+      properties:
+        score: { type: integer, minimum: 0, maximum: 100 }
+        risk_level: { type: string }
+        summary: { type: string }
+paths:
+  /auth/register:
+    post:
+      security: []
+      summary: Register user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, full_name, role]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                full_name: { type: string }
+                role: { type: string, enum: [sme, lender, admin] }
+                company_name: { type: string }
+      responses:
+        "201": { description: Created }
+  /auth/login:
+    post:
+      security: []
+      summary: Login and receive access and refresh tokens
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: Authenticated }
+  /auth/logout:
+    post:
+      summary: Logout and revoke refresh token
+      responses:
+        "200": { description: Logged out }
+  /auth/refresh:
+    post:
+      security: []
+      summary: Rotate refresh token
+      responses:
+        "200": { description: Token rotated }
+  /auth/forgot-password:
+    post:
+      security: []
+      summary: Generate demo reset token
+      responses:
+        "200": { description: Reset token generated }
+  /auth/reset-password:
+    post:
+      security: []
+      summary: Reset password
+      responses:
+        "200": { description: Password reset }
+  /auth/me:
+    get:
+      summary: Current user
+      responses:
+        "200": { description: Current user }
+  /companies:
+    get:
+      summary: List companies visible to current user
+      responses:
+        "200": { description: Company list }
+    post:
+      summary: Create company profile
+      responses:
+        "201": { description: Company created }
+  /companies/{id}:
+    get:
+      summary: Get company
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Company } }
+    patch:
+      summary: Update company
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Company updated } }
+    delete:
+      summary: Delete company
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Deleted } }
+  /companies/{id}/members:
+    get:
+      summary: List company members
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Members } }
+    post:
+      summary: Add or update company member
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Members } }
+  /companies/{id}/uploads:
+    get:
+      summary: List upload history
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Uploads } }
+    post:
+      summary: Record a parsed upload
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Upload created } }
+  /companies/{id}/transactions:
+    get:
+      summary: Search and paginate transactions
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses: { "200": { description: Transactions } }
+    post:
+      summary: Create transaction
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Transaction created } }
+  /companies/{id}/transactions/{transactionId}:
+    get:
+      summary: Get transaction
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: transactionId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Transaction } }
+    patch:
+      summary: Update transaction category or details
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: transactionId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Transaction updated } }
+    delete:
+      summary: Delete transaction
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: transactionId, in: path, required: true, schema: { type: string } }
+      responses: { "200": { description: Deleted } }
+  /companies/{id}/transactions/import-csv:
+    post:
+      summary: Import CSV transactions
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Imported rows } }
+  /companies/{id}/health-score/calculate:
+    post:
+      summary: Calculate SME Health Score via AI service with local fallback
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Health score } }
+  /companies/{id}/health-score/latest:
+    get:
+      summary: Latest cached health score
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Health score } }
+  /companies/{id}/health-score/history:
+    get:
+      summary: Health score history
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Score history } }
+  /companies/{id}/health-score/components:
+    get:
+      summary: Latest score component breakdown
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Components } }
+  /companies/{id}/risk-signals:
+    get:
+      summary: Early warning signals
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Risk signals } }
+  /companies/{id}/cashflow/forecast:
+    get:
+      summary: Latest cashflow forecast
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Forecast } }
+    post:
+      summary: Create cashflow forecast
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Forecast } }
+  /companies/{id}/cashflow/scenarios:
+    post:
+      summary: Generate base and downside scenarios
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Scenarios } }
+  /companies/{id}/reports/credit-readiness:
+    post:
+      summary: Generate lender-ready credit report
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "201": { description: Report } }
+  /companies/{id}/reports:
+    get:
+      summary: List company reports
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Reports } }
+  /reports/{id}:
+    get:
+      summary: Get report
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Report } }
+  /reports/{id}/export-pdf:
+    get:
+      summary: Export report PDF
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+  /lender/applications:
+    get:
+      summary: Lender application list
+      responses: { "200": { description: Applications } }
+    post:
+      summary: Create lender application
+      responses: { "201": { description: Application } }
+  /lender/applications/{id}:
+    get:
+      summary: Application detail
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Application detail } }
+  /lender/applications/{id}/decision:
+    post:
+      summary: Approve, reject, or request review
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Decision saved } }
+  /lender/applications/{id}/notes:
+    post:
+      summary: Add lender note
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Note saved } }
+  /admin/users:
+    get:
+      summary: Admin user management list
+      responses: { "200": { description: Users } }
+  /admin/companies:
+    get:
+      summary: Admin company management list
+      responses: { "200": { description: Companies } }
+  /admin/audit-logs:
+    get:
+      summary: Audit logs
+      responses: { "200": { description: Audit logs } }
+  /admin/system-metrics:
+    get:
+      summary: System health and SaaS metrics
+      responses: { "200": { description: Metrics } }
+  /admin/scoring-config:
+    patch:
+      summary: Update scoring weights
+      responses: { "200": { description: Updated } }
+  /notifications:
+    get:
+      summary: Current user notifications
+      responses: { "200": { description: Notifications } }
+  /notifications/{id}/read:
+    patch:
+      summary: Mark notification read
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Read } }
+  /api-keys:
+    get:
+      summary: List partner API keys
+      responses: { "200": { description: API keys } }
+    post:
+      summary: Create partner API key
+      responses: { "201": { description: API key returned once } }
+  /api-keys/{id}:
+    delete:
+      summary: Revoke API key
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses: { "200": { description: Revoked } }

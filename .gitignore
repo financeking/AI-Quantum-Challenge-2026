@@ -1,0 +1,9 @@
+**/.env
+**/.env.local
+**/node_modules
+**/dist
+**/tsconfig.tsbuildinfo
+**/.venv
+**/__pycache__
+**/*.pyc
+.DS_Store
